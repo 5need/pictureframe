@@ -3,13 +3,18 @@ package views
 templ Main() {
 	@Base("pictureframe") {
 		<div
-			class="w-screen h-screen"
+			class="relative h-screen w-screen"
+			hx-get="/random"
+			hx-trigger="load"
 			_="
-			on load wait 1800s then location.reload() end
+			on load wait 30s then location.reload() end
 			on click 1 or touchstart 1 or mousemove 1 location.reload() end
 			"
-		>
-			<img src="/images/random" class="object-contain w-full h-full"/>
-		</div>
+		></div>
 	}
+}
+
+templ RandomImage(src string) {
+	<img src={ src } class="absolute inset-0 h-full w-full object-cover blur-3xl"/>
+	<img src={ src } class="relative z-10 h-full w-full object-contain"/>
 }
