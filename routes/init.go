@@ -13,7 +13,7 @@ import (
 func Init(e *echo.Echo) {
 
 	e.GET("/", func(c echo.Context) error {
-		return views.Main().Render(c.Request().Context(), c.Response().Writer)
+		return views.Base("sneed").Render(c.Request().Context(), c.Response().Writer)
 	})
 
 	e.GET("/images/random", func(c echo.Context) error {
