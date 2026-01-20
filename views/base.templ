@@ -13,6 +13,7 @@ templ Base(title string) {
 		<body
 			class="bg-black [color-scheme:dark]"
 			data-init="@get('/random')"
+			data-on-interval__duration.60s="@get('/random')"
 			data-on:click="@get('/random')"
 		>
 			<div
