@@ -13,7 +13,6 @@ templ Base(title string) {
 		<body
 			class="bg-black [color-scheme:dark]"
 			data-init="@get('/random')"
-			data-on-interval__duration.60s="@get('/random')"
 			data-on:click="@get('/random')"
 		>
 			<div
@@ -26,13 +25,29 @@ templ Base(title string) {
 }
 
 templ RandomImage(src string) {
-	<div id="img" class="absolute inset-0 h-full w-full">
+	<div id="img" class="absolute inset-0 h-full w-full" data-on-interval__duration.60s="@get('/random')">
 		<img src={ src } class="absolute inset-0 h-full w-full object-cover blur-3xl brightness-50"/>
 		<div
 			class="relative z-10 flex h-full w-full items-center justify-center object-contain"
 		>
 			<img src={ src } class="h-full w-full object-contain"/>
 		</div>
+	</div>
+}
+
+templ RandomVideo(src string, poster string, assetID string) {
+	<div id="img" class="absolute inset-0 flex h-full w-full items-center justify-center bg-black">
+		<video
+			src={ src }
+			poster={ poster }
+			autoplay
+			muted
+			playsinline
+			class="h-full w-full object-contain"
+			data-on:ended="@get('/random')"
+			data-on:error={ "@get('/random?failed=" + assetID + "')" }
+			data-on-interval__duration.120s="@get('/random')"
+		></video>
 	</div>
 }
 

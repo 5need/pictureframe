@@ -16,13 +16,16 @@ const halfLifeDays = 30.0
 
 type Asset struct {
 	ID      string
+	Type    string // "IMAGE" or "VIDEO"
+	IsGif   bool
 	TakenAt time.Time
 }
 
 type assetDTO struct {
-	ID            string `json:"id"`
-	Type          string `json:"type"`
-	FileCreatedAt string `json:"fileCreatedAt"`
+	ID               string `json:"id"`
+	Type             string `json:"type"`
+	OriginalFileName string `json:"originalFileName"`
+	FileCreatedAt    string `json:"fileCreatedAt"`
 }
 
 type searchMetadataResponse struct {
@@ -59,12 +62,13 @@ func (c *Client) newRequest(method, path string, body io.Reader) (*http.Request,
 	return req, nil
 }
 
-// AlbumImages returns the IMAGE-type assets in the given album, skipping
-// videos. Assets are fetched via /api/search/metadata (the album endpoint
-// itself doesn't embed assets on this Immich API version), paginated via
+// AlbumAssets returns the IMAGE and VIDEO assets in the given album (photos,
+// animated GIFs, and video clips; anything else Immich reports is skipped).
+// Assets are fetched via /api/search/metadata (the album endpoint itself
+// doesn't embed assets on this Immich API version), paginated via
 // page/nextPage until exhausted.
-func (c *Client) AlbumImages(albumID string) ([]Asset, error) {
-	var images []Asset
+func (c *Client) AlbumAssets(albumID string) ([]Asset, error) {
+	var assets []Asset
 	var page any
 
 	for pagesFetched := 0; pagesFetched < 1000; pagesFetched++ {
@@ -102,11 +106,13 @@ func (c *Client) AlbumImages(albumID string) ([]Asset, error) {
 		}
 
 		for _, a := range parsed.Assets.Items {
-			if a.Type != "IMAGE" {
+			if a.Type != "IMAGE" && a.Type != "VIDEO" {
 				continue
 			}
-			images = append(images, Asset{
+			assets = append(assets, Asset{
 				ID:      a.ID,
+				Type:    a.Type,
+				IsGif:   strings.HasSuffix(strings.ToLower(a.OriginalFileName), ".gif"),
 				TakenAt: parseTime(a.FileCreatedAt),
 			})
 		}
@@ -117,7 +123,7 @@ func (c *Client) AlbumImages(albumID string) ([]Asset, error) {
 		page = parsed.Assets.NextPage
 	}
 
-	return images, nil
+	return assets, nil
 }
 
 func parseTime(s string) time.Time {
@@ -155,10 +161,27 @@ func PickWeighted(assets []Asset, now time.Time) (Asset, bool) {
 	return assets[len(assets)-1], true
 }
 
-// FetchPreview streams the asset's preview-resolution image bytes. The
-// caller is responsible for closing the returned reader.
+// FetchPreview streams the asset's preview-resolution image bytes (also
+// usable as a video's poster thumbnail). The caller is responsible for
+// closing the returned reader.
 func (c *Client) FetchPreview(assetID string) (io.ReadCloser, string, error) {
-	req, err := c.newRequest(http.MethodGet, "/api/assets/"+assetID+"/thumbnail?size=preview", nil)
+	return c.fetch("/api/assets/" + assetID + "/thumbnail?size=preview")
+}
+
+// FetchOriginal streams the asset's original file bytes unmodified. Used for
+// GIFs, since Immich's thumbnail endpoint flattens them to a static preview
+// and only the original retains the animation.
+func (c *Client) FetchOriginal(assetID string) (io.ReadCloser, string, error) {
+	return c.fetch("/api/assets/" + assetID + "/original")
+}
+
+// FetchVideoPlayback streams a browser-playable rendition of a video asset.
+func (c *Client) FetchVideoPlayback(assetID string) (io.ReadCloser, string, error) {
+	return c.fetch("/api/assets/" + assetID + "/video/playback")
+}
+
+func (c *Client) fetch(path string) (io.ReadCloser, string, error) {
+	req, err := c.newRequest(http.MethodGet, path, nil)
 	if err != nil {
 		return nil, "", err
 	}
