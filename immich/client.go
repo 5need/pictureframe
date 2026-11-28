@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"math/rand"
 	"net/http"
 	"strings"
 	"time"
 )
 
-const halfLifeDays = 30.0
+const recentWindow = 365 * 24 * time.Hour
 
 type Asset struct {
 	ID      string
@@ -131,34 +130,29 @@ func parseTime(s string) time.Time {
 	return t
 }
 
-// PickWeighted picks an asset at random, favoring ones taken more recently.
-// Weight decays exponentially with a 30-day half-life, so last month's photos
-// are strongly favored without ever fully excluding older ones.
+// PickWeighted picks an asset at random. Half the time it's a uniform pick
+// across the whole set; half the time it's restricted to assets taken within
+// the last 12 months (falling back to the whole set if none qualify).
 func PickWeighted(assets []Asset, now time.Time) (Asset, bool) {
 	if len(assets) == 0 {
 		return Asset{}, false
 	}
 
-	weights := make([]float64, len(assets))
-	var total float64
-	for i, a := range assets {
-		ageDays := now.Sub(a.TakenAt).Hours() / 24
-		if ageDays < 0 {
-			ageDays = 0
+	pool := assets
+	if rand.Float64() < 0.5 {
+		cutoff := now.Add(-recentWindow)
+		recent := make([]Asset, 0, len(assets))
+		for _, a := range assets {
+			if a.TakenAt.After(cutoff) {
+				recent = append(recent, a)
+			}
 		}
-		w := math.Pow(0.5, ageDays/halfLifeDays)
-		weights[i] = w
-		total += w
+		if len(recent) > 0 {
+			pool = recent
+		}
 	}
 
-	r := rand.Float64() * total
-	for i, w := range weights {
-		r -= w
-		if r <= 0 {
-			return assets[i], true
-		}
-	}
-	return assets[len(assets)-1], true
+	return pool[rand.Intn(len(pool))], true
 }
 
 // FetchPreview streams the asset's preview-resolution image bytes (also
