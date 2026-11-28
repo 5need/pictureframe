@@ -1,6 +1,7 @@
 package immich
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,13 +23,13 @@ type assetDTO struct {
 	ID            string `json:"id"`
 	Type          string `json:"type"`
 	FileCreatedAt string `json:"fileCreatedAt"`
-	ExifInfo      struct {
-		DateTimeOriginal string `json:"dateTimeOriginal"`
-	} `json:"exifInfo"`
 }
 
-type albumDTO struct {
-	Assets []assetDTO `json:"assets"`
+type searchMetadataResponse struct {
+	Assets struct {
+		Items    []assetDTO `json:"items"`
+		NextPage any        `json:"nextPage"`
+	} `json:"assets"`
 }
 
 type Client struct {
@@ -45,60 +46,83 @@ func NewClient(baseURL, apiKey string) *Client {
 	}
 }
 
-func (c *Client) newRequest(method, path string) (*http.Request, error) {
-	req, err := http.NewRequest(method, c.baseURL+path, nil)
+func (c *Client) newRequest(method, path string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequest(method, c.baseURL+path, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("x-api-key", c.apiKey)
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	return req, nil
 }
 
-// AlbumImages returns the IMAGE-type assets in the given album, skipping videos.
+// AlbumImages returns the IMAGE-type assets in the given album, skipping
+// videos. Assets are fetched via /api/search/metadata (the album endpoint
+// itself doesn't embed assets on this Immich API version), paginated via
+// page/nextPage until exhausted.
 func (c *Client) AlbumImages(albumID string) ([]Asset, error) {
-	req, err := c.newRequest(http.MethodGet, "/api/albums/"+albumID)
-	if err != nil {
-		return nil, err
-	}
+	var images []Asset
+	var page any
 
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("immich: album request failed: %s: %s", resp.Status, body)
-	}
-
-	var album albumDTO
-	if err := json.NewDecoder(resp.Body).Decode(&album); err != nil {
-		return nil, err
-	}
-
-	images := make([]Asset, 0, len(album.Assets))
-	for _, a := range album.Assets {
-		if a.Type != "IMAGE" {
-			continue
+	for pagesFetched := 0; pagesFetched < 1000; pagesFetched++ {
+		reqBody := map[string]any{"albumIds": []string{albumID}}
+		if page != nil {
+			reqBody["page"] = page
 		}
-		images = append(images, Asset{
-			ID:      a.ID,
-			TakenAt: takenAt(a),
-		})
+
+		encoded, err := json.Marshal(reqBody)
+		if err != nil {
+			return nil, err
+		}
+
+		req, err := c.newRequest(http.MethodPost, "/api/search/metadata", bytes.NewReader(encoded))
+		if err != nil {
+			return nil, err
+		}
+
+		resp, err := c.http.Do(req)
+		if err != nil {
+			return nil, err
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			respBody, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			return nil, fmt.Errorf("immich: search/metadata request failed: %s: %s", resp.Status, respBody)
+		}
+
+		var parsed searchMetadataResponse
+		err = json.NewDecoder(resp.Body).Decode(&parsed)
+		resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+
+		for _, a := range parsed.Assets.Items {
+			if a.Type != "IMAGE" {
+				continue
+			}
+			images = append(images, Asset{
+				ID:      a.ID,
+				TakenAt: parseTime(a.FileCreatedAt),
+			})
+		}
+
+		if parsed.Assets.NextPage == nil {
+			break
+		}
+		page = parsed.Assets.NextPage
 	}
+
 	return images, nil
 }
 
-func takenAt(a assetDTO) time.Time {
-	if t, err := time.Parse(time.RFC3339, a.ExifInfo.DateTimeOriginal); err == nil {
-		return t
-	}
-	if t, err := time.Parse(time.RFC3339, a.FileCreatedAt); err == nil {
-		return t
-	}
-	return time.Time{}
+func parseTime(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
 }
 
 // PickWeighted picks an asset at random, favoring ones taken more recently.
@@ -134,7 +158,7 @@ func PickWeighted(assets []Asset, now time.Time) (Asset, bool) {
 // FetchPreview streams the asset's preview-resolution image bytes. The
 // caller is responsible for closing the returned reader.
 func (c *Client) FetchPreview(assetID string) (io.ReadCloser, string, error) {
-	req, err := c.newRequest(http.MethodGet, "/api/assets/"+assetID+"/thumbnail?size=preview")
+	req, err := c.newRequest(http.MethodGet, "/api/assets/"+assetID+"/thumbnail?size=preview", nil)
 	if err != nil {
 		return nil, "", err
 	}

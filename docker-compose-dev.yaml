@@ -1,0 +1,28 @@
+name: pictureframe-dev
+
+services:
+  webserver:
+    image: cosmtrek/air:latest
+    env_file:
+      - .development.env
+    working_dir: /app
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+    volumes:
+      - ./:/app
+
+  templ:
+    image: ghcr.io/a-h/templ:v0.3.1118
+    working_dir: /app
+    user: "${UID}:${GID}"
+    volumes:
+      - ./:/app
+    command: generate -watch
+
+  tailwindcss:
+    image: minidocks/tailwindcss
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: -i input.css -o static/css/style.css --watch=always

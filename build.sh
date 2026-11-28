@@ -4,5 +4,5 @@ ENV_FILE=".production.env"
 # templ generate
 
 rsync -uvrP --exclude ".git/" --delete --delete-excluded ./ pictureframe@pictureframe-new://home/pictureframe/pictureframe
-ssh pictureframe@pictureframe-new "cd /home/pictureframe/pictureframe && sudo docker compose down && sudo docker compose up --build -d && sudo docker image prune -f"
+ssh pictureframe@pictureframe-new "cd /home/pictureframe/pictureframe && sudo docker compose -f docker-compose-prod.yaml down && sudo docker compose -f docker-compose-prod.yaml up --build -d && sudo docker image prune -f"
 ./copy_static_folder.sh
