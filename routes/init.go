@@ -1,89 +1,48 @@
 package routes
 
 import (
-	"math/rand"
 	"net/http"
-	"os"
-	"path/filepath"
+	"pictureframe/environment"
+	"pictureframe/immich"
 	"pictureframe/views"
+	"time"
 
 	"github.com/labstack/echo/v4"
 )
 
 func Init(e *echo.Echo) {
+	client := immich.NewClient(
+		environment.EnvVar("IMMICH_URL"),
+		environment.EnvVar("IMMICH_API_KEY"),
+	)
+	albumID := environment.EnvVar("IMMICH_ALBUM_ID")
 
 	e.GET("/", func(c echo.Context) error {
 		return views.Base("sneed").Render(c.Request().Context(), c.Response().Writer)
 	})
 
-	e.GET("/images/random", func(c echo.Context) error {
-		var folder = "./static/images/random"
-
-		// Read all files in the folder
-		files, err := os.ReadDir(folder)
-		if err != nil {
-			println("lol")
-			return c.JSON(http.StatusInternalServerError, map[string]string{
-				"error": "Failed to read directory",
-			})
+	e.GET("/random", func(c echo.Context) error {
+		images, err := client.AlbumImages(albumID)
+		if err != nil || len(images) == 0 {
+			return views.ImageError("Couldn't load image from Immich").Render(c.Request().Context(), c.Response().Writer)
 		}
 
-		// Filter for image files (optional, based on extensions)
-		var images []string
-		for _, file := range files {
-			if !file.IsDir() {
-				images = append(images, file.Name())
-			}
+		asset, ok := immich.PickWeighted(images, time.Now())
+		if !ok {
+			return views.ImageError("Couldn't load image from Immich").Render(c.Request().Context(), c.Response().Writer)
 		}
 
-		if len(images) == 0 {
-			return c.JSON(http.StatusNotFound, map[string]string{
-				"error": "No images found",
-			})
-		}
-
-		// Pick a random image
-		randomImage := images[rand.Intn(len(images))]
-
-		// Serve the image
-		imagePath := filepath.Join(folder, randomImage)
-		return c.File(imagePath)
-
+		return views.RandomImage("/immich-image/" + asset.ID).Render(c.Request().Context(), c.Response().Writer)
 	})
 
-	e.GET("/random", func(c echo.Context) error {
-		var folder = "./static/images/random"
-
-		// Read all files in the folder
-		files, err := os.ReadDir(folder)
+	e.GET("/immich-image/:id", func(c echo.Context) error {
+		body, contentType, err := client.FetchPreview(c.Param("id"))
 		if err != nil {
-			println("lol")
-			return c.JSON(http.StatusInternalServerError, map[string]string{
-				"error": "Failed to read directory",
-			})
+			return c.NoContent(http.StatusBadGateway)
 		}
+		defer body.Close()
 
-		// Filter for image files (optional, based on extensions)
-		var images []string
-		for _, file := range files {
-			if !file.IsDir() {
-				images = append(images, file.Name())
-			}
-		}
-
-		if len(images) == 0 {
-			return c.JSON(http.StatusNotFound, map[string]string{
-				"error": "No images found",
-			})
-		}
-
-		// Pick a random image
-		randomImage := images[rand.Intn(len(images))]
-
-		// Serve the image
-		imagePath := filepath.Join("images/random/", randomImage)
-		return views.RandomImage(imagePath).Render(c.Request().Context(), c.Response().Writer)
-
+		return c.Stream(http.StatusOK, contentType, body)
 	})
 
 	e.HTTPErrorHandler = func(err error, c echo.Context) {

@@ -8,7 +8,10 @@
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
     --color-black: #000;
+    --color-white: #fff;
     --spacing: 0.25rem;
+    --text-xl: 1.25rem;
+    --text-xl--line-height: calc(1.75 / 1.25);
     --ease-in: cubic-bezier(0.4, 0, 1, 1);
     --blur-3xl: 64px;
     --default-transition-duration: 150ms;
@@ -196,9 +199,6 @@
   .inline {
     display: inline;
   }
-  .table {
-    display: table;
-  }
   .h-full {
     height: 100%;
   }
@@ -211,21 +211,11 @@
   .w-screen {
     width: 100vw;
   }
-  .border-collapse {
-    border-collapse: collapse;
-  }
-  .resize {
-    resize: both;
-  }
   .items-center {
     align-items: center;
   }
   .justify-center {
     justify-content: center;
-  }
-  .border {
-    border-style: var(--tw-border-style);
-    border-width: 1px;
   }
   .bg-black {
     background-color: var(--color-black);
@@ -236,15 +226,15 @@
   .object-cover {
     object-fit: cover;
   }
-  .underline {
-    text-decoration-line: underline;
+  .text-xl {
+    font-size: var(--text-xl);
+    line-height: var(--tw-leading, var(--text-xl--line-height));
+  }
+  .text-white {
+    color: var(--color-white);
   }
   .\[color-scheme\:dark\] {
     color-scheme: dark;
-  }
-  .outline {
-    outline-style: var(--tw-outline-style);
-    outline-width: 1px;
   }
   .blur-3xl {
     --tw-blur: blur(var(--blur-3xl));
@@ -294,16 +284,6 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 }
 .radial-gradient {
   background: conic-gradient(from 0deg, white, transparent);
-}
-@property --tw-border-style {
-  syntax: "*";
-  inherits: false;
-  initial-value: solid;
-}
-@property --tw-outline-style {
-  syntax: "*";
-  inherits: false;
-  initial-value: solid;
 }
 @property --tw-blur {
   syntax: "*";
@@ -365,8 +345,6 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 @layer properties {
   @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
     *, ::before, ::after, ::backdrop {
-      --tw-border-style: solid;
-      --tw-outline-style: solid;
       --tw-blur: initial;
       --tw-brightness: initial;
       --tw-contrast: initial;

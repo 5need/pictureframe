@@ -35,3 +35,9 @@ templ RandomImage(src string) {
 		</div>
 	</div>
 }
+
+templ ImageError(message string) {
+	<div id="img" class="absolute inset-0 flex h-full w-full items-center justify-center bg-black">
+		<p class="text-xl text-white">{ message }</p>
+	</div>
+}
