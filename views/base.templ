@@ -24,7 +24,7 @@ templ Base(title string) {
 	</html>
 }
 
-templ RandomImage(src string) {
+templ RandomImage(src string, captureDate string) {
 	<div id="img" class="absolute inset-0 h-full w-full" data-on-interval__duration.60s="@get('/random')">
 		<img src={ src } class="absolute inset-0 h-full w-full object-cover blur-3xl brightness-50"/>
 		<div
@@ -32,6 +32,10 @@ templ RandomImage(src string) {
 		>
 			<img src={ src } class="h-full w-full object-contain"/>
 		</div>
+		if captureDate != "" {
+			<div class="absolute inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-black/60 to-transparent"></div>
+			<p class="absolute bottom-3 left-4 z-20 text-sm text-white/90">{ captureDate }</p>
+		}
 	</div>
 }
 

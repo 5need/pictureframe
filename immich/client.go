@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -119,10 +120,25 @@ func (c *Client) AlbumAssets(albumID string) ([]Asset, error) {
 		if parsed.Assets.NextPage == nil {
 			break
 		}
-		page = parsed.Assets.NextPage
+		page = numericPage(parsed.Assets.NextPage)
 	}
 
 	return assets, nil
+}
+
+// numericPage coerces Immich's nextPage value (returned as a JSON string,
+// e.g. "2") into a number, since the search/metadata endpoint rejects a page
+// param sent back as a string.
+func numericPage(v any) any {
+	s, ok := v.(string)
+	if !ok {
+		return v
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return v
+	}
+	return n
 }
 
 func parseTime(s string) time.Time {

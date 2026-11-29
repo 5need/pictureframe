@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"log"
 	"net/http"
 	"pictureframe/environment"
 	"pictureframe/immich"
@@ -34,6 +35,7 @@ func Init(e *echo.Echo) {
 
 		assets, err := client.AlbumAssets(albumID)
 		if err != nil || len(assets) == 0 {
+			log.Printf("immich: failed to load album %s assets: %v", albumID, err)
 			return views.ImageError("Couldn't load image from Immich").Render(c.Request().Context(), c.Response().Writer)
 		}
 
@@ -56,6 +58,7 @@ func Init(e *echo.Echo) {
 
 		asset, ok := immich.PickWeighted(candidates, time.Now())
 		if !ok {
+			log.Printf("immich: no candidates to pick from (%d candidates, %d total assets)", len(candidates), len(assets))
 			return views.ImageError("Couldn't load image from Immich").Render(c.Request().Context(), c.Response().Writer)
 		}
 
@@ -68,12 +71,18 @@ func Init(e *echo.Echo) {
 		if asset.IsGif {
 			src = "/immich-original/" + asset.ID
 		}
-		return views.RandomImage(src).Render(c.Request().Context(), c.Response().Writer)
+		captureDate := ""
+		if !asset.TakenAt.IsZero() {
+			captureDate = asset.TakenAt.Format("Jan 2, 2006")
+		}
+		return views.RandomImage(src, captureDate).Render(c.Request().Context(), c.Response().Writer)
 	})
 
 	e.GET("/immich-image/:id", func(c echo.Context) error {
-		body, contentType, err := client.FetchPreview(c.Param("id"))
+		id := c.Param("id")
+		body, contentType, err := client.FetchPreview(id)
 		if err != nil {
+			log.Printf("immich: failed to fetch preview for asset %s: %v", id, err)
 			return c.NoContent(http.StatusBadGateway)
 		}
 		defer body.Close()
@@ -82,8 +91,10 @@ func Init(e *echo.Echo) {
 	})
 
 	e.GET("/immich-original/:id", func(c echo.Context) error {
-		body, contentType, err := client.FetchOriginal(c.Param("id"))
+		id := c.Param("id")
+		body, contentType, err := client.FetchOriginal(id)
 		if err != nil {
+			log.Printf("immich: failed to fetch original for asset %s: %v", id, err)
 			return c.NoContent(http.StatusBadGateway)
 		}
 		defer body.Close()
@@ -92,8 +103,10 @@ func Init(e *echo.Echo) {
 	})
 
 	e.GET("/immich-video/:id", func(c echo.Context) error {
-		body, contentType, err := client.FetchVideoPlayback(c.Param("id"))
+		id := c.Param("id")
+		body, contentType, err := client.FetchVideoPlayback(id)
 		if err != nil {
+			log.Printf("immich: failed to fetch video playback for asset %s: %v", id, err)
 			return c.NoContent(http.StatusBadGateway)
 		}
 		defer body.Close()
